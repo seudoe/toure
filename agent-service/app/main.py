@@ -7,7 +7,7 @@ from .next_client import NextClient
 from .planning.generator import PlanGenerationError, generate_plan
 from .safety import redact
 from .schemas import AgentChatRequest, AgentChatResponse, ChatTurn
-from .security import verify_token
+from .security import verify_token, verify_token_with_callback
 
 app = FastAPI(title="toure-agent-service")
 
@@ -23,15 +23,21 @@ async def health() -> dict:
     return {"ok": True}
 
 
+def _next_client_for(authorization: str | None) -> NextClient:
+    token = _extract_token(authorization)
+    _, cb = verify_token_with_callback(token)
+    return NextClient(settings.resolve_next_base_url(cb), token)
+
+
 @app.post("/chat", response_model=AgentChatResponse)
 async def chat(body: AgentChatRequest, authorization: str | None = Header(default=None)) -> AgentChatResponse:
     token = _extract_token(authorization)
     # Verifying here (not just trusting Next.js) means a leaked or forged
     # token still can't make this service run tool calls on someone's behalf
     # - it has to be a token this exact secret actually signed, unexpired.
-    verify_token(token)
+    _, cb = verify_token_with_callback(token)
 
-    agent = build_agent(token=token)
+    agent = build_agent(token=token, base_url=cb)
     messages = [{"role": turn.role, "content": turn.content} for turn in body.history]
     messages.append({"role": "user", "content": redact(body.message)[0]})
 
@@ -84,9 +90,7 @@ async def _run_and_persist(client: NextClient, destination: str, start_date: str
 async def plan_generate(body: PlanGenerateRequest, authorization: str | None = Header(default=None)) -> PlanCreatedResponse:
     """The form-submission path on the Plan tab: structured params straight
     in, no conversation needed."""
-    token = _extract_token(authorization)
-    verify_token(token)
-    client = NextClient(settings.next_internal_base_url, token)
+    client = _next_client_for(authorization)
     try:
         created = await _run_and_persist(client, body.destination, body.startDate, body.endDate, body.budget, body.currency, body.groupType, body.themeTags, body.members)
     except PlanGenerationError as exc:
@@ -111,7 +115,7 @@ async def plan_intake(body: PlanIntakeRequest, authorization: str | None = Heade
     params, then the same generation pipeline as /plan/generate once
     finalize_trip_intake fires."""
     token = _extract_token(authorization)
-    verify_token(token)
+    _, cb = verify_token_with_callback(token)
 
     agent = build_intake_agent()
     messages = [{"role": turn.role, "content": turn.content} for turn in body.history]
@@ -123,7 +127,7 @@ async def plan_intake(body: PlanIntakeRequest, authorization: str | None = Heade
     if not finalize:
         return PlanIntakeResponse(reply=reply, complete=False)
 
-    client = NextClient(settings.next_internal_base_url, token)
+    client = NextClient(settings.resolve_next_base_url(cb), token)
     try:
         created = await _run_and_persist(
             client,
@@ -161,9 +165,8 @@ class TriggerRequest(BaseModel):
 @app.post("/disruptions/trigger")
 async def disruption_trigger(body: TriggerRequest, authorization: str | None = Header(default=None)) -> dict:
     """Something changed: analyse the impact and store 2-3 recovery options for the trip admin."""
-    token = _extract_token(authorization)
-    verify_token(token)
-    return await run_trigger(NextClient(settings.next_internal_base_url, token), body.model_dump(exclude_none=True), source="app")
+    client = _next_client_for(authorization)
+    return await run_trigger(client, body.model_dump(exclude_none=True), source="app")
 
 
 @app.get("/digital-twin/live-weather")
@@ -208,9 +211,8 @@ class MitigationRequest(BaseModel):
 @app.post("/digital-twin/apply-mitigation")
 async def twin_apply(body: MitigationRequest, authorization: str | None = Header(default=None)) -> dict:
     """Hand the simulated weather over to the disruption engine for a real trip: it prepares indoor swaps for the admin."""
-    token = _extract_token(authorization)
-    verify_token(token)
-    return await run_trigger(NextClient(settings.next_internal_base_url, token), {"type": "weather", "tripId": body.tripId, "day": body.day}, source="digital_twin")
+    client = _next_client_for(authorization)
+    return await run_trigger(client, {"type": "weather", "tripId": body.tripId, "day": body.day}, source="digital_twin")
 
 
 # ---------------------------------------------------------------- booking & ticketing agent (Gemini, Mahavir's design)
@@ -224,9 +226,7 @@ class BookingChatRequest(BaseModel):
 
 @app.post("/booking/chat")
 async def booking_chat(body: BookingChatRequest, authorization: str | None = Header(default=None)) -> dict:
-    token = _extract_token(authorization)
-    verify_token(token)
-    client = NextClient(settings.next_internal_base_url, token)
+    client = _next_client_for(authorization)
     history = [{"role": t.role, "content": t.content} for t in body.history]
     return await booking_agent.chat(client, history, body.message)
 

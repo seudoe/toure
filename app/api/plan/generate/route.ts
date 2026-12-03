@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
-import { mintAgentServiceToken } from "@/lib/auth/agent-jwt";
+import { mintAgentServiceToken, resolveAgentCallbackUrl } from "@/lib/auth/agent-jwt";
 
 const AGENT_SERVICE_URL = process.env.AGENT_SERVICE_URL || "http://localhost:8010";
 
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "End date must be on or after the start date" }, { status: 400 });
   }
 
-  const token = await mintAgentServiceToken(user._id.toString());
+  const token = await mintAgentServiceToken(user._id.toString(), resolveAgentCallbackUrl(req));
   try {
     const res = await fetch(`${AGENT_SERVICE_URL}/plan/generate`, {
       method: "POST",

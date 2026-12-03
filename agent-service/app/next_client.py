@@ -1,3 +1,5 @@
+import os
+
 import httpx
 
 
@@ -11,6 +13,9 @@ class NextClient:
     def __init__(self, base_url: str, token: str):
         self._base_url = base_url.rstrip("/")
         self._headers = {"Authorization": f"Bearer {token}"}
+        bypass_secret = os.environ.get("VERCEL_AUTOMATION_BYPASS_SECRET", "").strip()
+        if bypass_secret:
+            self._headers["x-vercel-protection-bypass"] = bypass_secret
 
     async def get(self, path: str, params: dict | None = None) -> dict:
         async with httpx.AsyncClient(timeout=15) as client:

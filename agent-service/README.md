@@ -36,10 +36,11 @@ app, via the `services` block in `../vercel.json` (a [Vercel
 Service](https://vercel.com/docs/services), FastAPI framework - no code
 changes needed for that). It has no public rewrite of its own there, so it's
 reachable only from `web` (the Next.js service) through a [service
-binding](https://vercel.com/docs/services/bindings), never directly from the
-internet - `AGENT_SERVICE_URL`/`NEXT_INTERNAL_BASE_URL` are auto-injected by
-that binding in production and only need manual values (as above) for local
-dev. See `../README.md`'s "Deploy on Vercel" section for the env vars to set.
+binding](https://vercel.com/docs/services/bindings) (`AGENT_SERVICE_URL`), never directly from the
+internet. The binding is unidirectional (`web -> agent`) to avoid circular binding cycles; `agent`
+calls back into `web`'s `/api/agent/*` routes using the callback URL signed into the short-lived
+JWT (`VERCEL_URL` on Vercel, or `NEXT_INTERNAL_BASE_URL` in local `.env`). See `../README.md`'s
+"Deploy on Vercel" section for the env vars to set.
 
 ## Tools
 

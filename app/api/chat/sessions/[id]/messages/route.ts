@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/session";
-import { mintAgentServiceToken } from "@/lib/auth/agent-jwt";
+import { mintAgentServiceToken, resolveAgentCallbackUrl } from "@/lib/auth/agent-jwt";
 import { SECRET_WARNING, redact } from "@/lib/safety";
 import { connectToDatabase } from "@/lib/db/mongoose";
 import { ChatSessionModel } from "@/lib/models/chat-session.model";
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // Short-lived, single-purpose token: the agent service uses it both to
   // authenticate this call and to call back into /api/agent/* as this user.
-  const token = await mintAgentServiceToken(user._id.toString());
+  const token = await mintAgentServiceToken(user._id.toString(), resolveAgentCallbackUrl(req));
   const request = agentChatRequestSchema.parse({
     message: text.trim(),
     history: [

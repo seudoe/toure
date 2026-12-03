@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
-import { mintAgentServiceToken } from "@/lib/auth/agent-jwt";
+import { mintAgentServiceToken, resolveAgentCallbackUrl } from "@/lib/auth/agent-jwt";
 import { accessFor } from "@/lib/group";
 import { ChangeEventModel } from "@/lib/models/change-event.model";
 
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "Invalid report" }, { status: 400 });
   const access = await accessFor(parsed.data.tripId, user._id.toString());
   if (!access) return NextResponse.json({ error: "Trip not found" }, { status: 404 });
-  const token = await mintAgentServiceToken(user._id.toString());
+  const token = await mintAgentServiceToken(user._id.toString(), resolveAgentCallbackUrl(req));
   try {
     const res = await fetch(`${AGENT_SERVICE_URL}/disruptions/trigger`, {
       method: "POST",

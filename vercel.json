@@ -12,9 +12,6 @@
       "root": "agent-service",
       "framework": "fastapi",
       "entrypoint": "app.main:app",
-      "bindings": [
-        { "type": "service", "service": "web", "format": "url", "env": "NEXT_INTERNAL_BASE_URL" }
-      ],
       "functions": {
         "app/main.py": { "maxDuration": 120 }
       }

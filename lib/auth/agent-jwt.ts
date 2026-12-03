@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
+import type { NextRequest } from "next/server";
 
 /** Separate, narrow-purpose signing key from the browser session cookie
  * (AUTH_SECRET) - this token crosses a network boundary into a different
@@ -15,8 +16,29 @@ function agentSecretKey() {
   return new TextEncoder().encode(secret);
 }
 
-export async function mintAgentServiceToken(userId: string): Promise<string> {
-  return new SignJWT({ sub: userId })
+/** Resolves the base URL agent-service should call back into for /api/agent/*
+ * and /api/places/*. Prefers NEXT_INTERNAL_BASE_URL when explicitly set,
+ * then Vercel's deployment URL, then the incoming request origin. */
+export function resolveAgentCallbackUrl(req?: NextRequest): string {
+  const explicit = process.env.NEXT_INTERNAL_BASE_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, "");
+
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  if (vercelUrl) {
+    const withScheme = /^https?:\/\//i.test(vercelUrl) ? vercelUrl : `https://${vercelUrl}`;
+    return withScheme.replace(/\/+$/, "");
+  }
+
+  const origin = req?.nextUrl?.origin;
+  if (origin && origin !== "null") return origin.replace(/\/+$/, "");
+
+  return "http://localhost:3000";
+}
+
+export async function mintAgentServiceToken(userId: string, callbackBaseUrl?: string): Promise<string> {
+  const claims: Record<string, string> = { sub: userId };
+  if (callbackBaseUrl) claims.cb = callbackBaseUrl.replace(/\/+$/, "");
+  return new SignJWT(claims)
     .setProtectedHeader({ alg: "HS256" })
     .setAudience(AUDIENCE)
     .setIssuedAt()
