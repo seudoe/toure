@@ -150,17 +150,22 @@ def explain_left_out(p: dict, *, rank: int, slots: int, theme_tags: list[str], s
     return reasons[:MAX_REASONS]
 
 
-def build_considered(scored: list[dict], selected: list[dict], excluded: list[tuple[dict, str]], *, slots: int, theme_tags: list[str]) -> list[dict]:
-    """The traveller-facing 'left out, and why' list: near-misses first, then hard exclusions."""
+def build_considered(scored: list[dict], selected: list[dict], excluded: list[tuple[dict, str]], *, slots: int, theme_tags: list[str], max_considered: int = MAX_CONSIDERED) -> list[dict]:
+    """The traveller-facing 'left out, and why' list: near-misses first, then hard exclusions.
+
+    `max_considered` caps the near-misses shown as swappable alternates (the planner deliberately
+    looks at ~1.5x the plan's slot count, so there are always some on hand to swap in); hard
+    exclusions are appended after and don't count against the cap."""
     chosen = {p["id"] for p in selected}
-    out: list[dict] = []
+    near_misses: list[dict] = []
     for rank, p in enumerate(scored, start=1):
         if p["id"] in chosen:
             continue
-        out.append(_entry(p, rank, explain_left_out(p, rank=rank, slots=slots, theme_tags=theme_tags, selected=selected), "left_out"))
-    for p, why in excluded:
-        out.append(_entry(p, None, [why], "excluded"))
-    return out[:MAX_CONSIDERED]
+        near_misses.append(_entry(p, rank, explain_left_out(p, rank=rank, slots=slots, theme_tags=theme_tags, selected=selected), "left_out"))
+        if len(near_misses) >= max_considered:
+            break
+    out = near_misses + [_entry(p, None, [why], "excluded") for p, why in excluded]
+    return out
 
 
 def _entry(p: dict, rank: int | None, reasons: list[str], verdict: str) -> dict:

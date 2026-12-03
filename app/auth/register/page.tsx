@@ -162,7 +162,7 @@ function RegisterForm() {
         </Button>
 
         <p className="text-center text-xs text-stone-500">
-          By continuing, you agree to Toure's Terms and Privacy Policy.
+          By continuing, you agree to Toure&apos;s Terms and Privacy Policy.
         </p>
         </form>
       </div>

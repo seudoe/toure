@@ -15,7 +15,7 @@ function Candidate({ place, days, editable, busy, onAdd, vote, onVote }: { place
   const [day, setDay] = useState(1);
 
   return (
-    <li className="rounded-3xl bg-white p-3 shadow-soft ring-1 ring-stone-200/70">
+    <li className={cx("rounded-3xl bg-white p-3 shadow-soft ring-1 ring-stone-200/70 transition", !excluded && "opacity-55 grayscale-[35%] hover:opacity-100 hover:grayscale-0")}>
       <div className="flex gap-3">
         <Photo src={place.imageUrl ?? undefined} scrim={false} className="h-16 w-16 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1">
@@ -124,9 +124,11 @@ export default function LeftOut({ tripId, places, days, editable, onChanged, vot
     <section aria-labelledby="left-out-h" className="space-y-3">
       <div>
         <h2 id="left-out-h" className="h2-section text-ink">
-          Left out, and why
+          What you&apos;ll miss in this plan
         </h2>
-        <p className="mt-1 text-[15px] text-stone-600">Everything else we looked at for your trip, what it costs, and why it didn&apos;t make the plan. Add any of it back.</p>
+        <p className="mt-1 text-[15px] text-stone-600">
+          Greyed out because they didn&apos;t make the cut - use the Swap button on a day&apos;s card to bring one of these in instead, or add it on top here.
+        </p>
       </div>
       <Card className="overflow-hidden">
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-h-14 w-full items-center gap-3 px-4 text-left">

@@ -1,6 +1,6 @@
 "use client";
 
-import { BedDouble, Car, Coffee, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
+import { ArrowLeftRight, BedDouble, Car, Coffee, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
 import { Chip, cx } from "@/components/ui";
 import type { EventCard, TripRisk } from "@/types";
 import { FitBadge, FitChips } from "@/components/group";
@@ -51,13 +51,15 @@ interface ItemRowProps {
   card: EventCard;
   editable: boolean;
   onRemove?: (itemId: string) => void;
+  onSwap?: (itemId: string) => void;
+  alternatesCount?: number;
   risk?: TripRisk;
   now: Date;
 }
 
 const TINT = ["bg-rani-50 text-rani-700", "bg-amber-50 text-amber-700", "bg-emerald-50 text-emerald-700", "bg-sky-50 text-sky-700", "bg-orange-50 text-orange-700"];
 
-export function ItemRow({ card, editable, onRemove, risk, now }: ItemRowProps) {
+export function ItemRow({ card, editable, onRemove, onSwap, alternatesCount = 0, risk, now }: ItemRowProps) {
   if (card.type === "rest") return <RestRow card={card} />;
   const start = new Date(card.startTime);
   const end = new Date(card.endTime);
@@ -77,7 +79,8 @@ export function ItemRow({ card, editable, onRemove, risk, now }: ItemRowProps) {
       />
       <div
         className={cx(
-          "rounded-[1.6rem] bg-white p-3.5 shadow-soft",
+          "relative rounded-[1.6rem] bg-white p-3.5 shadow-soft",
+          canEdit && onSwap && alternatesCount > 0 && "pb-11",
           state === "current" && "ring-2 ring-rani-600",
           (risk || card.status === "disrupted") && "ring-2 ring-orange-500"
         )}
@@ -119,6 +122,16 @@ export function ItemRow({ card, editable, onRemove, risk, now }: ItemRowProps) {
           </div>
         ) : null}
         {risk && <p className="mt-2 text-sm font-medium text-orange-700">{risk.text}</p>}
+        {canEdit && onSwap && alternatesCount > 0 && (
+          <button
+            type="button"
+            onClick={() => onSwap(card.itemId)}
+            aria-label={`Swap ${card.title} for one of ${alternatesCount} alternates`}
+            className="absolute bottom-2.5 right-2.5 inline-flex h-9 items-center gap-1.5 rounded-full bg-rani-50 px-3 text-xs font-bold text-rani-700 hover:bg-rani-100"
+          >
+            <ArrowLeftRight size={14} aria-hidden /> Swap
+          </button>
+        )}
       </div>
     </li>
   );
@@ -130,13 +143,15 @@ interface DayTimelineProps {
   cards: EventCard[];
   editable?: boolean;
   onRemove?: (itemId: string) => void;
+  onSwap?: (itemId: string) => void;
+  alternatesCount?: number;
   risks?: TripRisk[];
   now?: Date;
   children?: React.ReactNode;
   showDismissed?: boolean;
 }
 
-export default function DayTimeline({ title, dateLabel, cards, editable = false, onRemove, risks = [], now = new Date(), children, showDismissed = false }: DayTimelineProps) {
+export default function DayTimeline({ title, dateLabel, cards, editable = false, onRemove, onSwap, alternatesCount = 0, risks = [], now = new Date(), children, showDismissed = false }: DayTimelineProps) {
   const items = cards.filter((c) => showDismissed || !dead(c));
   return (
     <section>
@@ -150,7 +165,7 @@ export default function DayTimeline({ title, dateLabel, cards, editable = false,
         <span className="absolute bottom-3 left-[0.62rem] top-5 w-0.5 bg-stone-200" aria-hidden />
         {items.length === 0 && <li className="py-3 pl-8 text-[15px] text-stone-500">Free day, nothing planned.</li>}
         {items.map((c) => (
-          <ItemRow key={c.itemId} card={c} editable={editable} onRemove={onRemove} now={now} risk={risks.find((r) => r.itemId === c.itemId)} />
+          <ItemRow key={c.itemId} card={c} editable={editable} onRemove={onRemove} onSwap={onSwap} alternatesCount={alternatesCount} now={now} risk={risks.find((r) => r.itemId === c.itemId)} />
         ))}
       </ol>
       {children}

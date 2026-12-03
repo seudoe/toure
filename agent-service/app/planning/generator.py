@@ -7,6 +7,7 @@ have - see scoring.py's docstring). Candidate places come from Geoapify via
 toure's own /api/places/* routes, not a direct external API call, so this
 function takes a NextClient the same way the other agent-service tools do."""
 
+import math
 from datetime import datetime, timedelta
 
 from ..next_client import NextClient
@@ -18,7 +19,12 @@ from .dwell import estimate_dwell_minutes
 from .fit import day_date, evaluate, normalise_members, summarise
 
 HOTEL_CATEGORY = "accommodation.hotel"
-POI_CATEGORIES = "tourism.sights,tourism.attraction,entertainment,catering.restaurant,catering.cafe,catering.bar,leisure.park"
+# Fetched as two separate Geoapify calls (not one combined-category call): catering results are
+# far denser than sights/attractions in most areas, so a single combined-category, single-limit
+# call gets crowded out by restaurants and starves the activities pool - which left `considered`
+# empty even when plenty of activities existed, since there was never a surplus over `slots`.
+ACTIVITY_CATEGORIES = "tourism.sights,tourism.attraction,entertainment,leisure.park"
+FOOD_CATEGORIES_LIVE = "catering.restaurant,catering.cafe,catering.bar"
 
 
 MAX_ACTIVITIES_PER_DAY = 4
@@ -77,23 +83,31 @@ async def generate_plan(client: NextClient, destination: str, start_date: str, e
     except Exception as exc:
         raise PlanGenerationError(f"Could not find a location for '{destination}'.") from exc
 
+    num_days = max(1, (datetime.fromisoformat(end_date) - datetime.fromisoformat(start_date)).days + 1)
+    slots = num_days * MAX_ACTIVITIES_PER_DAY
+    # The planner looks at 1.5x the plan's slots: `slots` make it into the itinerary, and the
+    # next `alt_cap` near-misses are kept as swappable alternates (shown greyed-out in the UI).
+    alt_cap = max(1, math.ceil(slots * 0.5))
+
     catalog = await _load_catalog(client, destination)
     if catalog:
         # Curated destination: real prices, ratings and hours. Meals still come from live results.
         center = catalog["area"].get("location") or center
         food_categories = "catering.restaurant,catering.cafe"
         pois_raw = await client.get("/api/places/nearby", {"lat": center["lat"], "lng": center["lng"], "categories": food_categories, "radius": 8000, "limit": 40})
+        places = pois_raw.get("places", [])
     else:
-        pois_raw = await client.get("/api/places/nearby", {"lat": center["lat"], "lng": center["lng"], "categories": POI_CATEGORIES, "radius": 15000, "limit": 60})
+        # Ask for headroom over slots + alt_cap: _clean() dedupes/drops junk names, and not every
+        # returned POI survives scoring, so the raw fetch needs to overshoot what's actually needed.
+        activity_limit = max(60, (slots + alt_cap) * 4)
+        activities_raw = await client.get("/api/places/nearby", {"lat": center["lat"], "lng": center["lng"], "categories": ACTIVITY_CATEGORIES, "radius": 15000, "limit": activity_limit})
+        food_raw = await client.get("/api/places/nearby", {"lat": center["lat"], "lng": center["lng"], "categories": FOOD_CATEGORIES_LIVE, "radius": 15000, "limit": 40})
+        places = activities_raw.get("places", []) + food_raw.get("places", [])
     hotels_raw = await client.get("/api/places/nearby", {"lat": center["lat"], "lng": center["lng"], "categories": HOTEL_CATEGORY, "radius": 10000, "limit": 20})
 
-    places = pois_raw.get("places", [])
     hotel_candidates = hotels_raw.get("places", [])
     if not places and not catalog:
         raise PlanGenerationError(f"Couldn't find enough places around '{destination}' to build a plan yet.")
-
-    num_days = max(1, (datetime.fromisoformat(end_date) - datetime.fromisoformat(start_date)).days + 1)
-    slots = num_days * MAX_ACTIVITIES_PER_DAY
 
     scored = score_candidates(_clean(places), theme_tags, center) if places else []
     food = [p for p in scored if p["is_food"]]
@@ -152,11 +166,11 @@ async def generate_plan(client: NextClient, destination: str, start_date: str, e
         conflicts.append({"level": "warning", "text": f"Estimated cost ({round(total_cost)}) is above your budget ({round(budget)})."})
 
     if catalog:
-        considered = build_considered(activities, top_activities, excluded, slots=slots, theme_tags=theme_tags)
+        considered = build_considered(activities, top_activities, excluded, slots=slots, theme_tags=theme_tags, max_considered=alt_cap)
         total_seen = len(catalog["pois"])
         notes.append(f"Chose {len(top_activities)} of {total_seen} curated experiences in {catalog['area']['name']}; {len(considered)} near-misses are listed under Left out.")
     else:
-        considered = _considered_from_live(activities, top_activities, slots, theme_tags)
+        considered = _considered_from_live(activities, top_activities, slots, theme_tags, max_considered=alt_cap)
         total_seen = len(places)
 
     fit_summary = summarise(travellers, [c for day in days for c in day]) if catalog else None
@@ -186,7 +200,7 @@ async def _load_catalog(client: NextClient, destination: str) -> dict | None:
     return data
 
 
-def _considered_from_live(activities: list[dict], selected: list[dict], slots: int, theme_tags: list[str]) -> list[dict]:
+def _considered_from_live(activities: list[dict], selected: list[dict], slots: int, theme_tags: list[str], max_considered: int = 12) -> list[dict]:
     """Left-out record for destinations without curated data: Geoapify has no ratings or prices,
     so prices are category estimates and marked as such."""
     chosen = {p["id"] for p in selected}
@@ -204,6 +218,6 @@ def _considered_from_live(activities: list[dict], selected: list[dict], slots: i
             "imageUrl": None, "location": {"lat": p["lat"], "lng": p["lng"]}, "distanceKm": p.get("distanceKm"), "score": p.get("score"),
             "rank": rank, "verdict": "left_out", "reasons": reasons[:3],
         })
-        if len(out) >= 12:
+        if len(out) >= max_considered:
             break
     return out

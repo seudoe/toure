@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import { safeNext } from "@/lib/safe-next";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,13 +16,11 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (searchParams.get("error") === "google_auth_failed") {
-      setError("Couldn't sign you in with Google. Please try again.");
-    }
-  }, [searchParams]);
+  const [error, setError] = useState<string | null>(() =>
+    searchParams.get("error") === "google_auth_failed"
+      ? "Couldn't sign you in with Google. Please try again."
+      : null
+  );
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

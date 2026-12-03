@@ -51,7 +51,7 @@ export default function ForgotPasswordPage() {
           </span>
           <p className="text-sm text-stone-600">
             If an account exists for <span className="font-semibold text-ink">{email}</span>,
-            we've sent a link to reset your password.
+            we&apos;ve sent a link to reset your password.
           </p>
         </div>
       ) : (

@@ -173,7 +173,7 @@ export default async function LandingPage() {
             <div className="mx-auto max-w-2xl text-center">
               <h2 className="h2-section text-ink md:text-3xl">Everything a trip actually needs</h2>
               <p className="mt-2 text-stone-600">
-                Not another list of attractions — a plan that holds up once you're actually there.
+                Not another list of attractions — a plan that holds up once you&apos;re actually there.
               </p>
             </div>
 
@@ -209,7 +209,7 @@ export default async function LandingPage() {
         <section className="border-t border-stone-200/70 bg-white">
           <div className="mx-auto max-w-6xl px-5 py-14 md:px-8 md:py-20 lg:px-10">
             <div className="mx-auto max-w-2xl text-center">
-              <h2 className="h2-section text-ink md:text-3xl">Three steps, and you're on the road</h2>
+              <h2 className="h2-section text-ink md:text-3xl">Three steps, and you&apos;re on the road</h2>
             </div>
             <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-3">
               {STEPS.map((step) => (
@@ -237,7 +237,7 @@ export default async function LandingPage() {
                 </h2>
                 <p className="mt-2 max-w-xl text-white/75">
                   If you lose connection in a crowd, a market, or a festival ground, Toure already
-                  knows your last confirmed position and can help you get found again by what's
+                  knows your last confirmed position and can help you get found again by what&apos;s
                   around you — landmarks, not just coordinates.
                 </p>
               </div>

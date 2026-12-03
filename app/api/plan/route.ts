@@ -97,8 +97,9 @@ export async function POST(req: NextRequest) {
 interface PatchBody {
   tripId: string;
   itemId?: string;
-  action: "remove" | "toggle_lock" | "add_considered";
-  /** add_considered: which left-out place to bring into the plan, and on which day (1-based). */
+  action: "remove" | "toggle_lock" | "add_considered" | "swap";
+  /** add_considered: which left-out place to bring into the plan, and on which day (1-based).
+   * swap: itemId is the card being replaced, key is the considered place taking its slot. */
   key?: string;
   day?: number;
 }
@@ -159,6 +160,54 @@ export async function PATCH(req: NextRequest) {
     });
     plan.considered = plan.considered.filter((c) => c.key !== body.key);
     plan.totalCost = (plan.totalCost ?? 0) + entry.price;
+    plan.markModified("days");
+    plan.markModified("considered");
+    plan.modifiedAt = new Date();
+    await plan.save();
+    return NextResponse.json({ plan: toSafePlan(plan) });
+  }
+
+  if (body.action === "swap") {
+    // Replace one plan card with a considered alternate, same slot: the swapped-out card goes
+    // back into `considered` so it can be swapped back in later.
+    const entry = (plan.considered ?? []).find((c) => c.key === body.key);
+    if (!entry) return NextResponse.json({ error: "That place is no longer available to swap in" }, { status: 404 });
+    let found = false;
+    for (const day of plan.days) {
+      const idx = day.findIndex((i) => i.itemId === body.itemId);
+      if (idx === -1) continue;
+      found = true;
+      const old = day[idx];
+      const duration = entry.durationMin ?? old.durationMin;
+      const start = new Date(old.startTime);
+      const end = new Date(start.getTime() + duration * 60000);
+      day[idx] = {
+        itemId: `${old.itemId}_swap_${Date.now()}`,
+        type: "activity",
+        startTime: iso(start),
+        endTime: iso(end),
+        durationMin: duration,
+        poiId: entry.poiId ?? undefined,
+        title: entry.name,
+        activityType: "activity",
+        location: entry.location,
+        minExpectedSpend: Math.round(entry.price * 0.7),
+        typicalSpend: entry.price,
+        fitReason: "Swapped in from your alternates",
+        accessibilityIcons: [],
+        photoRef: entry.imageUrl ?? undefined,
+        locked: false,
+        status: "suggested",
+      };
+      plan.totalCost = (plan.totalCost ?? 0) - old.typicalSpend + entry.price;
+      const rest = (plan.considered ?? []).filter((c) => c.key !== body.key);
+      plan.considered = old.type === "activity" && old.location
+        ? [{ poiId: old.poiId ?? null, key: old.itemId, name: old.title, price: old.typicalSpend, priceSource: "catalog", durationMin: old.durationMin,
+              tags: [], imageUrl: old.photoRef ?? null, location: old.location, verdict: "left_out", reasons: ["Swapped out of the plan"] }, ...rest]
+        : rest;
+      break;
+    }
+    if (!found) return NextResponse.json({ error: "That plan item wasn't found" }, { status: 404 });
     plan.markModified("days");
     plan.markModified("considered");
     plan.modifiedAt = new Date();

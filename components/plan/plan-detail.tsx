@@ -11,6 +11,7 @@ import FloatingChat from "@/components/plan/floating-chat";
 import DayTimeline from "@/components/day-timeline";
 import RouteMap from "@/components/route-map";
 import LeftOut from "@/components/plan/left-out";
+import SwapPicker from "@/components/plan/swap-picker";
 import { GroupFairness } from "@/components/group";
 import GroupPanel, { type GroupData } from "@/components/group/group-panel";
 import ApprovalCard, { type PaymentsData } from "@/components/plan/approval-card";
@@ -31,6 +32,9 @@ export default function PlanDetail({ tripId }: { tripId: string }) {
   const [payments, setPayments] = useState<PaymentsData | null>(null);
   const [bookError, setBookError] = useState<string | null>(null);
   const [updated, setUpdated] = useState(false);
+  const [swapItemId, setSwapItemId] = useState<string | null>(null);
+  const [swapBusy, setSwapBusy] = useState(false);
+  const [swapError, setSwapError] = useState<string | null>(null);
 
   const load = () => {
     api.get<PlanResponse>(`/api/plan?tripId=${tripId}`).then((d) => {
@@ -59,6 +63,21 @@ export default function PlanDetail({ tripId }: { tripId: string }) {
     if (!confirm("Remove this from the plan?")) return;
     await api.patch("/api/plan", { tripId: data.trip._id, itemId, action: "remove" });
     load();
+  };
+
+  const swap = async (key: string) => {
+    if (!data?.trip || !swapItemId) return;
+    setSwapBusy(true);
+    setSwapError(null);
+    try {
+      await api.patch("/api/plan", { tripId: data.trip._id, itemId: swapItemId, action: "swap", key });
+      setSwapItemId(null);
+      load();
+    } catch (e) {
+      setSwapError(e instanceof Error ? e.message : "Couldn't swap that in");
+    } finally {
+      setSwapBusy(false);
+    }
   };
 
   if (!data) return <PageBody><Spinner /></PageBody>;
@@ -226,6 +245,8 @@ export default function PlanDetail({ tripId }: { tripId: string }) {
                   cards={cards}
                   editable={isAdmin && (draft || trip.status === "upcoming")}
                   onRemove={remove}
+                  onSwap={setSwapItemId}
+                  alternatesCount={(plan?.considered ?? []).filter((c) => c.verdict === "left_out").length}
                 />
               ))}
               {(!plan || plan.days.length === 0) && <Empty title="Nothing planned yet">Add experiences from Discover to fill in your days.</Empty>}
@@ -265,6 +286,14 @@ export default function PlanDetail({ tripId }: { tripId: string }) {
         )}
       </div>
       <FloatingChat tripId={trip._id} tripTitle={trip.title} />
+      <SwapPicker
+        open={!!swapItemId}
+        onClose={() => { setSwapItemId(null); setSwapError(null); }}
+        alternates={(plan?.considered ?? []).filter((c) => c.verdict === "left_out")}
+        busy={swapBusy}
+        error={swapError}
+        onSelect={swap}
+      />
     </div>
   );
 }
